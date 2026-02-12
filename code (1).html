@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seedance 影视动画提示词生成器</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg-dark: #0a0b0f;
+      --bg-card: rgba(18, 20, 28, 0.85);
+      --bg-hover: rgba(30, 33, 45, 0.9);
+      --accent: #d4a84b;
+      --accent-dim: #8b7032;
+      --text-primary: #f0ebe3;
+      --text-secondary: #9a968e;
+      --border: rgba(212, 168, 75, 0.2);
+      --glow: rgba(212, 168, 75, 0.4);
+    }
+
+    body {
+      font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      background: var(--bg-dark);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* 动态背景 */
+    #bg-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    /* 头部 */
+    header {
+      text-align: center;
+      padding: 40px 20px 30px;
+    }
+
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 15px;
+      margin-bottom: 15px;
+    }
+
+    .logo-icon {
+      width: 50px;
+      height: 50px;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dim) 100%);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      font-weight: bold;
+      color: var(--bg-dark);
+      box-shadow: 0 4px 20px var(--glow);
+    }
+
+    h1 {
+      font-size: clamp(1.8rem, 4vw, 2.5rem);
+      font-weight: 300;
+      letter-spacing: 3px;
+      color: var(--text-primary);
+    }
+
+    h1 span {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .subtitle {
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+      margin-top: 10px;
+      letter-spacing: 1px;
+    }
+
+    /* 主布局 */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+
+    @media (min-width: 1024px) {
+      .main-grid {
+        grid-template-columns: 1fr 380px;
+      }
+    }
+
+    /* 卡片通用 */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      backdrop-filter: blur(10px);
+      transition: all 0.3s ease;
+    }
+
+    .card:hover {
+      border-color: rgba(212, 168, 75, 0.35);
+    }
+
+    .card-title {
+      font-size: 0.85rem;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-title::before {
+      content: '';
+      width: 3px;
+      height: 16px;
+      background: var(--accent);
+      border-radius: 2px;
+    }
+
+    /* 标签选择器 */
+    .tag-section {
+      margin-bottom: 20px;
+    }
+
+    .tag-label {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tag-container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tag {
+      padding: 8px 16px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 20px;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.25s ease;
+      user-select: none;
+    }
+
+    .tag:hover {
+      background: rgba(212, 168, 75, 0.1);
+      border-color: var(--accent-dim);
+      color: var(--text-primary);
+      transform: translateY(-2px);
+    }
+
+    .tag.active {
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dim) 100%);
+      border-color: var(--accent);
+      color: var(--bg-dark);
+      font-weight: 500;
+      box-shadow: 0 2px 15px var(--glow);
+    }
+
+    /* 预设模板 */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 10px;
+    }
+
+    .preset-btn {
+      padding: 14px 12px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
+      color: var(--text-secondary);
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-align: center;
+    }
+
+    .preset-btn:hover {
+      background: rgba(212, 168, 75, 0.08);
+      border-color: var(--accent-dim);
+      color: var(--accent);
+      transform: scale(1.02);
+    }
+
+    .preset-btn .icon {
+      display: block;
+      font-size: 1.5rem;
+      margin-bottom: 6px;
+      opacity: 0.8;
+    }
+
+    /* 参数滑块 */
+    .slider-group {
+      margin-bottom: 18px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .slider-label {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .slider-value {
+      font-size: 0.82rem;
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    .slider {
+      width: 100%;
+      height: 6px;
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+      outline: none;
+    }
+
+    .slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      background: var(--accent);
+      border-radius: 50%;
+      cursor: pointer;
+      box-shadow: 0 0 10px var(--glow);
+      transition: transform 0.2s ease;
+    }
+
+    .slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* 输出区域 */
+    .output-section {
+      position: sticky;
+      top: 20px;
+    }
+
+    .prompt-output {
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      min-height: 180px;
+      max-height: 300px;
+      overflow-y: auto;
+      font-size: 0.95rem;
+      line-height: 1.7;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .prompt-output::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .prompt-output::-webkit-scrollbar-thumb {
+      background: var(--accent-dim);
+      border-radius: 2px;
+    }
+
+    .prompt-placeholder {
+      color: var(--text-secondary);
+      font-style: italic;
+    }
+
+    .prompt-highlight {
+      color: var(--accent);
+    }
+
+    /* 按钮组 */
+    .btn-group {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 14px 20px;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dim) 100%);
+      color: var(--bg-dark);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 5px 25px var(--glow);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: var(--accent-dim);
+    }
+
+    /* 提示信息 */
+    .toast {
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: var(--accent);
+      color: var(--bg-dark);
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      z-index: 1000;
+      opacity: 0;
+      transition: all 0.4s ease;
+      box-shadow: 0 5px 30px var(--glow);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 自定义输入 */
+    .custom-input {
+      width: 100%;
+      padding: 14px 16px;
+      background: rgba(0, 0, 0, 0.2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text-primary);
+      font-size: 0.9rem;
+      outline: none;
+      transition: all 0.3s ease;
+      margin-top: 12px;
+    }
+
+    .custom-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(212, 168, 75, 0.1);
+    }
+
+    .custom-input::placeholder {
+      color: var(--text-secondary);
+    }
+
+    /* 动画 */
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-in {
+      animation: fadeInUp 0.5s ease forwards;
+    }
+
+    .delay-1 { animation-delay: 0.1s; opacity: 0; }
+    .delay-2 { animation-delay: 0.2s; opacity: 0; }
+    .delay-3 { animation-delay: 0.3s; opacity: 0; }
+
+    /* 响应式 */
+    @media (max-width: 768px) {
+      .container {
+        padding: 15px;
+      }
+
+      header {
+        padding: 30px 15px 20px;
+      }
+
+      .card {
+        padding: 18px;
+      }
+
+      .btn-group {
+        flex-direction: column;
+      }
+
+      .output-section {
+        position: relative;
+        top: 0;
+      }
+    }
+
+    /* 选中的标签展示 */
+    .selected-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+      min-height: 30px;
+    }
+
+    .selected-tag {
+      padding: 4px 10px;
+      background: rgba(212, 168, 75, 0.15);
+      border-radius: 4px;
+      font-size: 0.75rem;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .selected-tag .remove {
+      cursor: pointer;
+      opacity: 0.6;
+      transition: opacity 0.2s;
+    }
+
+    .selected-tag .remove:hover {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bg-canvas"></canvas>
+
+  <div class="container">
+    <header class="animate-in">
+      <div class="logo">
+        <div class="logo-icon">S</div>
+        <h1><span>Seedance</span> Prompt Lab</h1>
+      </div>
+      <p class="subtitle">专业影视动画提示词生成工具</p>
+    </header>
+
+    <div class="main-grid">
+      <div class="left-panel">
+        <!-- 预设模板 -->
+        <div class="card animate-in delay-1">
+          <div class="card-title">快速模板</div>
+          <div class="preset-grid" id="presets">
+            <button class="preset-btn" data-preset="cyberpunk">
+              <span class="icon">&#127760;</span>
+              赛博朋克都市
+            </button>
+            <button class="preset-btn" data-preset="fantasy">
+              <span class="icon">&#9733;</span>
+              奇幻森林
+            </button>
+            <button class="preset-btn" data-preset="scifi">
+              <span class="icon">&#128640;</span>
+              太空漫游
+            </button>
+            <button class="preset-btn" data-preset="noir">
+              <span class="icon">&#127917;</span>
+              黑色电影
+            </button>
+            <button class="preset-btn" data-preset="anime">
+              <span class="icon">&#127912;</span>
+              日系动画
+            </button>
+            <button class="preset-btn" data-preset="horror">
+              <span class="icon">&#127847;</span>
+              惊悚悬疑
+            </button>
+            <button class="preset-btn" data-preset="romance">
+              <span class="icon">&#127800;</span>
+              浪漫唯美
+            </button>
+            <button class="preset-btn" data-preset="action">
+              <span class="icon">&#128165;</span>
+              动作追逐
+            </button>
+          </div>
+        </div>
+
+        <!-- 场景类型 -->
+        <div class="card animate-in delay-2">
+          <div class="card-title">场景设定</div>
+          
+          <div class="tag-section">
+            <div class="tag-label">场景类型</div>
+            <div class="tag-container" id="scene-tags"></div>
+          </div>
+
+          <div class="tag-section">
+            <div class="tag-label">画面风格</div>
+            <div class="tag-container" id="style-tags"></div>
+          </div>
+
+          <div class="tag-section">
+            <div class="tag-label">镜头运动</div>
+            <div class="tag-container" id="camera-tags"></div>
+          </div>
+        </div>
+
+        <!-- 氛围与光影 -->
+        <div class="card animate-in delay-3">
+          <div class="card-title">视觉氛围</div>
+          
+          <div class="tag-section">
+            <div class="tag-label">光影效果</div>
+            <div class="tag-container" id="light-tags"></div>
+          </div>
+
+          <div class="tag-section">
+            <div class="tag-label">情绪氛围</div>
+            <div class="tag-container" id="mood-tags"></div>
+          </div>
+
+          <div class="tag-section">
+            <div class="tag-label">时间设定</div>
+            <div class="tag-container" id="time-tags"></div>
+          </div>
+        </div>
+
+        <!-- 参数调整 -->
+        <div class="card">
+          <div class="card-title">动态参数</div>
+          
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">运动强度</span>
+              <span class="slider-value" id="motion-value">中等</span>
+            </div>
+            <input type="range" class="slider" id="motion-slider" min="1" max="5" value="3">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">镜头速度</span>
+              <span class="slider-value" id="speed-value">正常</span>
+            </div>
+            <input type="range" class="slider" id="speed-slider" min="1" max="5" value="3">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">细节程度</span>
+              <span class="slider-value" id="detail-value">高</span>
+            </div>
+            <input type="range" class="slider" id="detail-slider" min="1" max="5" value="4">
+          </div>
+        </div>
+      </div>
+
+      <!-- 输出面板 -->
+      <div class="output-section">
+        <div class="card">
+          <div class="card-title">生成提示词</div>
+          
+          <div class="prompt-output" id="prompt-output">
+            <span class="prompt-placeholder">选择标签或使用模板开始生成...</span>
+          </div>
+
+          <input type="text" class="custom-input" id="custom-input" placeholder="添加自定义描述文字...">
+
+          <div class="btn-group">
+            <button class="btn btn-primary" id="copy-btn">
+              <span>&#128203;</span> 复制提示词
+            </button>
+            <button class="btn btn-secondary" id="clear-btn">
+              <span>&#8634;</span> 重置
+            </button>
+          </div>
+
+          <div class="selected-tags" id="selected-display"></div>
+        </div>
+
+        <!-- 使用技巧 -->
+        <div class="card" style="margin-top: 16px;">
+          <div class="card-title">使用技巧</div>
+          <div style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.8;">
+            <p>1. 先选择预设模板快速开始</p>
+            <p>2. 根据需要调整场景与风格标签</p>
+            <p>3. 使用滑块微调动态效果</p>
+            <p>4. 添加自定义描述增加细节</p>
+            <p>5. 复制到 Seedance 生成视频</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">已复制到剪贴板</div>
+
+  <script>
+    // 数据定义
+    const tagData = {
+      scene: ['城市街道', '森林深处', '海洋深处', '沙漠荒原', '雪山之巅', '古堡内部', '太空站', '地下洞穴', '繁华集市', '废弃工厂', '云端之上', '稻田乡村'],
+      style: ['电影质感', '赛博朋克', '吉卜力风格', '水墨画', '写实主义', '低多边形', '像素艺术', '油画风格', '新艺术运动', '蒸汽朋克', '极简主义', '哥特风格'],
+      camera: ['缓慢推进', '快速后拉', '环绕拍摄', '俯瞰视角', '低角度仰拍', '手持晃动', '跟拍移动', '固定长镜头', '希区柯克变焦', '航拍镜头', 'POV主观视角', '升降镜头'],
+      light: ['黄金时刻', '蓝色时刻', '霓虹灯光', '自然柔光', '强烈对比', '逆光剪影', '月光如水', '火光摇曳', '丁达尔效应', '赛博光效', '烛光氛围', '舞台聚光'],
+      mood: ['神秘莫测', '温馨治愈', '紧张刺激', '浪漫唯美', '孤独寂寥', '史诗磅礴', '恐怖惊悚', '欢乐轻快', '忧郁伤感', '充满希望', '梦幻迷离', '压抑沉闷'],
+      time: ['黎明破晓', '清晨阳光', '正午时分', '黄昏日落', '深夜寂静', '午夜时分', '时光流逝', '季节变换', '延时摄影', '慢动作', '实时运动', '瞬间定格']
+    };
+
+    const presets = {
+      cyberpunk: {
+        scene: ['城市街道'],
+        style: ['赛博朋克'],
+        camera: ['缓慢推进'],
+        light: ['霓虹灯光', '蓝色时刻'],
+        mood: ['神秘莫测'],
+        time: ['深夜寂静'],
+        motion: 3,
+        speed: 2,
+        detail: 5,
+        custom: 'flying cars, holographic billboards, rain-soaked streets reflecting neon lights, futuristic cityscape'
+      },
+      fantasy: {
+        scene: ['森林深处'],
+        style: ['吉卜力风格'],
+        camera: ['环绕拍摄'],
+        light: ['自然柔光', '丁达尔效应'],
+        mood: ['温馨治愈'],
+        time: ['清晨阳光'],
+        motion: 2,
+        speed: 2,
+        detail: 4,
+        custom: 'ancient magical trees, floating particles, mystical creatures, glowing mushrooms, soft mist'
+      },
+      scifi: {
+        scene: ['太空站'],
+        style: ['电影质感'],
+        camera: ['缓慢推进'],
+        light: ['强烈对比'],
+        mood: ['史诗磅礴'],
+        time: ['时光流逝'],
+        motion: 2,
+        speed: 2,
+        detail: 5,
+        custom: 'earth from space, stars twinkling, spacecraft floating, zero gravity, infinite cosmos'
+      },
+      noir: {
+        scene: ['城市街道'],
+        style: ['写实主义'],
+        camera: ['固定长镜头'],
+        light: ['强烈对比', '逆光剪影'],
+        mood: ['神秘莫测'],
+        time: ['深夜寂静'],
+        motion: 1,
+        speed: 2,
+        detail: 4,
+        custom: 'rain falling, shadows, detective silhouette, wet pavement, atmospheric fog, vintage car'
+      },
+      anime: {
+        scene: ['稻田乡村'],
+        style: ['吉卜力风格'],
+        camera: ['俯瞰视角'],
+        light: ['黄金时刻'],
+        mood: ['温馨治愈'],
+        time: ['黄昏日落'],
+        motion: 2,
+        speed: 1,
+        detail: 4,
+        custom: 'wind blowing through rice fields, clouds drifting, peaceful countryside, soft colors'
+      },
+      horror: {
+        scene: ['废弃工厂'],
+        style: ['哥特风格'],
+        camera: ['手持晃动'],
+        light: ['火光摇曳'],
+        mood: ['恐怖惊悚'],
+        time: ['午夜时分'],
+        motion: 4,
+        speed: 3,
+        detail: 4,
+        custom: 'flickering lights, shadows moving, abandoned machinery, dust particles, eerie atmosphere'
+      },
+      romance: {
+        scene: ['云端之上'],
+        style: ['油画风格'],
+        camera: ['环绕拍摄'],
+        light: ['黄金时刻'],
+        mood: ['浪漫唯美'],
+        time: ['黄昏日落'],
+        motion: 1,
+        speed: 1,
+        detail: 5,
+        custom: 'soft clouds, warm golden light, dreamlike atmosphere, floating feathers, gentle breeze'
+      },
+      action: {
+        scene: ['城市街道'],
+        style: ['电影质感'],
+        camera: ['跟拍移动'],
+        light: ['强烈对比'],
+        mood: ['紧张刺激'],
+        time: ['正午时分'],
+        motion: 5,
+        speed: 5,
+        detail: 4,
+        custom: 'car chase, dynamic movement, motion blur, urban environment, high speed pursuit'
+      }
+    };
+
+    const motionLabels = ['极慢', '缓慢', '中等', '快速', '极速'];
+    const speedLabels = ['极慢', '缓慢', '正常', '快速', '极快'];
+    const detailLabels = ['极简', '简洁', '中等', '高', '极致'];
+
+    // 状态管理
+    let selectedTags = {
+      scene: [],
+      style: [],
+      camera: [],
+      light: [],
+      mood: [],
+      time: []
+    };
+
+    let sliderValues = {
+      motion: 3,
+      speed: 3,
+      detail: 4
+    };
+
+    let customText = '';
+
+    // DOM 元素
+    const promptOutput = document.getElementById('prompt-output');
+    const selectedDisplay = document.getElementById('selected-display');
+    const customInput = document.getElementById('custom-input');
+    const toast = document.getElementById('toast');
+
+    // 初始化标签
+    function initTags() {
+      Object.keys(tagData).forEach(category => {
+        const container = document.getElementById(`${category}-tags`);
+        if (!container) return;
+
+        tagData[category].forEach(tag => {
+          const tagEl = document.createElement('span');
+          tagEl.className = 'tag';
+          tagEl.textContent = tag;
+          tagEl.dataset.category = category;
+          tagEl.dataset.tag = tag;
+          tagEl.addEventListener('click', () => toggleTag(category, tag, tagEl));
+          container.appendChild(tagEl);
+        });
+      });
+    }
+
+    // 切换标签
+    function toggleTag(category, tag, element) {
+      const index = selectedTags[category].indexOf(tag);
+      
+      if (index === -1) {
+        if (selectedTags[category].length < 2) {
+          selectedTags[category].push(tag);
+          element.classList.add('active');
+        } else {
+          // 替换第一个
+          const oldTag = selectedTags[category][0];
+          const oldEl = document.querySelector(`[data-category="${category}"][data-tag="${oldTag}"]`);
+          if (oldEl) oldEl.classList.remove('active');
+          selectedTags[category].shift();
+          selectedTags[category].push(tag);
+          element.classList.add('active');
+        }
+      } else {
+        selectedTags[category].splice(index, 1);
+        element.classList.remove('active');
+      }
+
+      updatePrompt();
+      updateSelectedDisplay();
+    }
+
+    // 更新选中显示
+    function updateSelectedDisplay() {
+      selectedDisplay.innerHTML = '';
+      
+      Object.keys(selectedTags).forEach(category => {
+        selectedTags[category].forEach(tag => {
+          const el = document.createElement('span');
+          el.className = 'selected-tag';
+          el.innerHTML = `${tag}<span class="remove" data-category="${category}" data-tag="${tag}">&times;</span>`;
+          el.querySelector('.remove').addEventListener('click', (e) => {
+            e.stopPropagation();
+            const cat = e.target.dataset.category;
+            const t = e.target.dataset.tag;
+            const tagEl = document.querySelector(`[data-category="${cat}"][data-tag="${t}"]`);
+            if (tagEl) tagEl.classList.remove('active');
+            selectedTags[cat] = selectedTags[cat].filter(x => x !== t);
+            updatePrompt();
+            updateSelectedDisplay();
+          });
+          selectedDisplay.appendChild(el);
+        });
+      });
+    }
+
+    // 生成提示词
+    function generatePrompt() {
+      const parts = [];
+
+      // 场景描述
+      if (selectedTags.scene.length > 0) {
+        parts.push(selectedTags.scene.join(' 与 '));
+      }
+
+      // 风格
+      if (selectedTags.style.length > 0) {
+        parts.push(`${selectedTags.style.join(' ')}风格`);
+      }
+
+      // 氛围与情绪
+      if (selectedTags.mood.length > 0) {
+        parts.push(`${selectedTags.mood.join('且')}的氛围`);
+      }
+
+      // 光影
+      if (selectedTags.light.length > 0) {
+        parts.push(`${selectedTags.light.join('混合')}效果`);
+      }
+
+      // 时间
+      if (selectedTags.time.length > 0) {
+        parts.push(selectedTags.time.join('，'));
+      }
+
+      // 镜头
+      if (selectedTags.camera.length > 0) {
+        parts.push(`${selectedTags.camera.join('结合')}`);
+      }
+
+      // 动态参数
+      parts.push(`${motionLabels[sliderValues.motion - 1]}运动强度`);
+      parts.push(`${speedLabels[sliderValues.speed - 1]}镜头速度`);
+      parts.push(`${detailLabels[sliderValues.detail - 1]}细节表现`);
+
+      // 自定义文字
+      if (customText) {
+        parts.push(customText);
+      }
+
+      return parts.join('，') + '，高质量，流畅自然，专业电影级画面';
+    }
+
+    // 更新提示词显示
+    function updatePrompt() {
+      const prompt = generatePrompt();
+      
+      if (prompt === '中等运动强度，正常镜头速度，高细节表现，高质量，流畅自然，专业电影级画面') {
+        promptOutput.innerHTML = '<span class="prompt-placeholder">选择标签或使用模板开始生成...</span>';
+      } else {
+        // 高亮关键词
+        let highlighted = prompt;
+        const keywords = [...Object.values(tagData).flat(), '高质量', '流畅自然', '专业电影级'];
+        keywords.forEach(word => {
+          if (highlighted.includes(word)) {
+            highlighted = highlighted.replace(new RegExp(word, 'g'), `<span class="prompt-highlight">${word}</span>`);
+          }
+        });
+        promptOutput.innerHTML = highlighted;
+      }
+    }
+
+    // 应用预设
+    function applyPreset(presetName) {
+      const preset = presets[presetName];
+      if (!preset) return;
+
+      // 清除所有选中
+      document.querySelectorAll('.tag.active').forEach(el => el.classList.remove('active'));
+      selectedTags = {
+        scene: [],
+        style: [],
+        camera: [],
+        light: [],
+        mood: [],
+        time: []
+      };
+
+      // 应用预设选中
+      Object.keys(preset).forEach(key => {
+        if (key === 'motion' || key === 'speed' || key === 'detail') {
+          sliderValues[key] = preset[key];
+          document.getElementById(`${key}-slider`).value = preset[key];
+          updateSliderLabel(key);
+        } else if (key === 'custom') {
+          customText = preset[key];
+          customInput.value = preset[key];
+        } else if (selectedTags[key] !== undefined) {
+          preset[key].forEach(tag => {
+            if (tagData[key].includes(tag)) {
+              selectedTags[key].push(tag);
+              const tagEl = document.querySelector(`[data-category="${key}"][data-tag="${tag}"]`);
+              if (tagEl) tagEl.classList.add('active');
+            }
+          });
+        }
+      });
+
+      updatePrompt();
+      updateSelectedDisplay();
+    }
+
+    // 更新滑块标签
+    function updateSliderLabel(type) {
+      const labels = { motion: motionLabels, speed: speedLabels, detail: detailLabels };
+      document.getElementById(`${type}-value`).textContent = labels[type][sliderValues[type] - 1];
+    }
+
+    // 复制到剪贴板
+    async function copyToClipboard() {
+      const prompt = generatePrompt();
+      
+      try {
+        await navigator.clipboard.writeText(prompt);
+        showToast('已复制到剪贴板');
+      } catch (err) {
+        // 降级方案
+        const textArea = document.createElement('textarea');
+        textArea.value = prompt;
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+        showToast('已复制到剪贴板');
+      }
+    }
+
+    // 显示提示
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2000);
+    }
+
+    // 重置
+    function resetAll() {
+      document.querySelectorAll('.tag.active').forEach(el => el.classList.remove('active'));
+      selectedTags = {
+        scene: [],
+        style: [],
+        camera: [],
+        light: [],
+        mood: [],
+        time: []
+      };
+      sliderValues = { motion: 3, speed: 3, detail: 4 };
+      customText = '';
+      customInput.value = '';
+
+      document.getElementById('motion-slider').value = 3;
+      document.getElementById('speed-slider').value = 3;
+      document.getElementById('detail-slider').value = 4;
+
+      updateSliderLabel('motion');
+      updateSliderLabel('speed');
+      updateSliderLabel('detail');
+      updatePrompt();
+      updateSelectedDisplay();
+    }
+
+    // 背景动画
+    function initBackground() {
+      const canvas = document.getElementById('bg-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let width, height;
+      let particles = [];
+      let time = 0;
+
+      function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+      }
+
+      class Particle {
+        constructor() {
+          this.reset();
+        }
+
+        reset() {
+          this.x = Math.random() * width;
+          this.y = Math.random() * height;
+          this.size = Math.random() * 2 + 0.5;
+          this.speedX = (Math.random() - 0.5) * 0.3;
+          this.speedY = (Math.random() - 0.5) * 0.3;
+          this.opacity = Math.random() * 0.4 + 0.1;
+          this.hue = 35 + Math.random() * 15;
+        }
+
+        update() {
+          this.x += this.speedX + Math.sin(time * 0.001 + this.y * 0.001) * 0.2;
+          this.y += this.speedY + Math.cos(time * 0.001 + this.x * 0.001) * 0.2;
+
+          if (this.x < 0 || this.x > width || this.y < 0 || this.y > height) {
+            this.reset();
+          }
+        }
+
+        draw() {
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+          ctx.fillStyle = `hsla(${this.hue}, 70%, 60%, ${this.opacity})`;
+          ctx.fill();
+        }
+      }
+
+      function init() {
+        resize();
+        particles = [];
+        const count = Math.min(80, Math.floor((width * height) / 15000));
+        for (let i = 0; i < count; i++) {
+          particles.push(new Particle());
+        }
+      }
+
+      function drawLightBeams() {
+        const beamCount = 3;
+        for (let i = 0; i < beamCount; i++) {
+          const x = width * (0.2 + i * 0.3);
+          const gradient = ctx.createLinearGradient(x, 0, x + 100, height);
+          gradient.addColorStop(0, 'rgba(212, 168, 75, 0)');
+          gradient.addColorStop(0.3, `rgba(212, 168, 75, ${0.02 + Math.sin(time * 0.001 + i) * 0.01})`);
+          gradient.addColorStop(0.7, `rgba(212, 168, 75, ${0.02 + Math.cos(time * 0.001 + i) * 0.01})`);
+          gradient.addColorStop(1, 'rgba(212, 168, 75, 0)');
+
+          ctx.fillStyle = gradient;
+          ctx.fillRect(x - 50, 0, 200, height);
+        }
+      }
+
+      function animate() {
+        ctx.fillStyle = 'rgba(10, 11, 15, 0.1)';
+        ctx.fillRect(0, 0, width, height);
+
+        time++;
+
+        drawLightBeams();
+
+        particles.forEach(p => {
+          p.update();
+          p.draw();
+        });
+
+        // 连线
+        particles.forEach((p1, i) => {
+          particles.slice(i + 1).forEach(p2 => {
+            const dx = p1.x - p2.x;
+            const dy = p1.y - p2.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist < 120) {
+              ctx.beginPath();
+              ctx.moveTo(p1.x, p1.y);
+              ctx.lineTo(p2.x, p2.y);
+              ctx.strokeStyle = `rgba(212, 168, 75, ${0.05 * (1 - dist / 120)})`;
+              ctx.lineWidth = 0.5;
+              ctx.stroke();
+            }
+          });
+        });
+
+        requestAnimationFrame(animate);
+      }
+
+      window.addEventListener('resize', init);
+      init();
+      animate();
+    }
+
+    // 事件绑定
+    document.getElementById('presets').addEventListener('click', (e) => {
+      const btn = e.target.closest('.preset-btn');
+      if (btn) {
+        applyPreset(btn.dataset.preset);
+      }
+    });
+
+    document.getElementById('motion-slider').addEventListener('input', (e) => {
+      sliderValues.motion = parseInt(e.target.value);
+      updateSliderLabel('motion');
+      updatePrompt();
+    });
+
+    document.getElementById('speed-slider').addEventListener('input', (e) => {
+      sliderValues.speed = parseInt(e.target.value);
+      updateSliderLabel('speed');
+      updatePrompt();
+    });
+
+    document.getElementById('detail-slider').addEventListener('input', (e) => {
+      sliderValues.detail = parseInt(e.target.value);
+      updateSliderLabel('detail');
+      updatePrompt();
+    });
+
+    customInput.addEventListener('input', (e) => {
+      customText = e.target.value;
+      updatePrompt();
+    });
+
+    document.getElementById('copy-btn').addEventListener('click', copyToClipboard);
+    document.getElementById('clear-btn').addEventListener('click', resetAll);
+
+    // 初始化
+    initTags();
+    initBackground();
+    updatePrompt();
+  </script>
+</body>
+</html>
